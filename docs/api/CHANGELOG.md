@@ -3,6 +3,14 @@
 Breaking changes ship only in a new version (`/api/v2`); the old version is deprecated here with a date and a
 `Deprecation` response header.
 
+## v1.4 — 2026-12-08
+
+- **HEIC/HEIF uploads are accepted** (iPhone photos) and stored as JPEG — PNG when the image has transparency — then
+  compressed like any JPEG. The HEIF rotation is applied and the colour profile (Display P3) is kept. The response
+  `mime`/`ext` are the stored type; an original name ending in `.heic`/`.heif` is renamed to `.jpg`/`.png`.
+  Corrupt files and images over `MAX_IMAGE_PIXELS` → `422`. Decoding uses the WASM build of libheif in a worker
+  thread (no system packages). AVIF is still `415`.
+
 ## v1.3 — 2026-10-22
 
 - The server now serves a **single backend**; tenants are gone. API keys look like `msk_<43 base62 characters>`

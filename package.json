@@ -53,6 +53,7 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.3",
     "file-type": "^22.3.0",
+    "heic-decode": "^2.1.0",
     "http-status": "^1.8.1",
     "ipaddr.js": "^2.5.0",
     "p-limit": "^3.1.0",

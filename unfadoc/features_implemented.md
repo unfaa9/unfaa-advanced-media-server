@@ -26,7 +26,7 @@ This server is a Node port of the Go media server described in [`../docs/`](../d
 | One `owner_ref` per file; `DELETE` removes the file | **Many references per file.** The file is deleted when the last reference is removed (§5) | Same image shared by many users |
 | Every upload is a new file | **Dedup by content:** identical bytes in the same account reuse the existing file (§6) | Saves disk and quota |
 | `optimize=false` opt-out | **Always compressed** (§4) | Product decision |
-| WebP/AVIF variants and HEIC only on the libvips build | WebP and AVIF variants **always** available (sharp ships libvips + mozjpeg + libimagequant). HEIC is still rejected | sharp's bundled libvips has no HEVC decoder |
+| WebP/AVIF variants and HEIC only on the libvips build | WebP and AVIF variants **always** available (sharp ships libvips + mozjpeg + libimagequant). HEIC/HEIF is decoded by `heic-decode` (libheif WASM, worker thread) and stored as JPEG (PNG with alpha) | sharp's bundled libvips has no HEVC decoder |
 | Docker on Coolify | **PM2** on a VPS behind a reverse proxy and Cloudflare | Product decision |
 | `actor` / `optimize` query params, `actor` in `delete-by-owner` | **Rejected with `400`** (unknown parameter) | No audit log to write them to |
 
@@ -127,7 +127,7 @@ curl -sS -X POST "$MEDIA/api/v1/files?confirm=true&purpose=avatar&owner_ref=user
 
 | Step | Detail |
 |---|---|
-| Type check | **Magic bytes only** (`file-type`). Filename, extension and `Content-Type` are ignored. SVG, HTML, XML, MOV, AVI, MKV, HEIC and others → `415` |
+| Type check | **Magic bytes only** (`file-type`). Filename, extension and `Content-Type` are ignored. SVG, HTML, XML, AVI, MKV, AVIF and others → `415`. HEIC/HEIF → converted to JPEG (`src/lib/media/heic.ts`) |
 | Allowed | JPEG, PNG, WebP, GIF · MP4 (incl. M4V), WebM · PDF · DOCX |
 | Images | Decoded with the pixel limit (bombs/corrupt → `422`) · EXIF orientation applied · EXIF/GPS/XMP/comments removed · ICC colour profile kept · **re-compressed at the same resolution** |
 | JPEG | mozjpeg, quality 80 (`IMAGE_JPEG_QUALITY`) |

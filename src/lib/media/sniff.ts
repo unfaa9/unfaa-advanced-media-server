@@ -2,11 +2,23 @@ import { fileTypeFromFile } from 'file-type';
 import { TExt } from '../storage/layout';
 
 export type TKind = 'image' | 'video' | 'document' | 'audio';
-export type TMediaType = { kind: TKind; mime: string; ext: TExt };
+// `fromHeic`: an iPhone HEIC/HEIF photo; it is converted and stored as JPEG (PNG with transparency).
+export type TMediaType = {
+  kind: TKind;
+  mime: string;
+  ext: TExt;
+  fromHeic?: true;
+};
 
 const AUDIO_OGG: TMediaType = { kind: 'audio', mime: 'audio/ogg', ext: 'ogg' };
 const AUDIO_M4A: TMediaType = { kind: 'audio', mime: 'audio/mp4', ext: 'm4a' };
 const AUDIO_WAV: TMediaType = { kind: 'audio', mime: 'audio/wav', ext: 'wav' };
+const HEIC: TMediaType = {
+  kind: 'image',
+  mime: 'image/jpeg',
+  ext: 'jpg',
+  fromHeic: true,
+};
 
 // Allowlist by detected (magic-byte) type. The client's filename, extension and Content-Type are
 // ignored. SVG/HTML/XML are never detected as any of these, so they are rejected.
@@ -18,6 +30,11 @@ const ALLOWED: Record<string, TMediaType> = {
   'image/png': { kind: 'image', mime: 'image/png', ext: 'png' },
   'image/webp': { kind: 'image', mime: 'image/webp', ext: 'webp' },
   'image/gif': { kind: 'image', mime: 'image/gif', ext: 'gif' },
+  // iPhone photos: never stored as HEIC (browsers other than Safari cannot show it).
+  'image/heic': HEIC,
+  'image/heif': HEIC,
+  'image/heic-sequence': HEIC,
+  'image/heif-sequence': HEIC,
   'video/mp4': { kind: 'video', mime: 'video/mp4', ext: 'mp4' },
   'video/x-m4v': { kind: 'video', mime: 'video/mp4', ext: 'mp4' },
   'video/webm': { kind: 'video', mime: 'video/webm', ext: 'webm' },

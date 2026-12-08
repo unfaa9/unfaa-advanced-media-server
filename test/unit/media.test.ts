@@ -2,8 +2,9 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import ProblemError from '../../src/errors/ProblemError';
+import { heicToImage, heifIccProfile, stopHeicWorker, withJpegIcc } from '../../src/lib/media/heic';
 import { processImage } from '../../src/lib/media/processImage';
 import { sniff } from '../../src/lib/media/sniff';
 import { stripMetadata } from '../../src/lib/media/stripMetadata';
@@ -122,5 +123,85 @@ describe('validators', () => {
     await expect(validateDocx(tmp('x.docx', emptyZip))).rejects.toMatchObject({
       code: 'invalid_content',
     });
+  });
+});
+
+describe('HEIC (iPhone photos)', () => {
+  const fixture = (name: string) =>
+    fs.readFileSync(path.join(__dirname, '../fixtures/image', name));
+
+  afterAll(() => stopHeicWorker());
+
+  it('sniffs HEIC by magic bytes and stores it as JPEG', async () => {
+    const type = await sniff(tmp('IMG_0001.jpg', fixture('tiny.heic')));
+    expect(type).toEqual({
+      kind: 'image',
+      mime: 'image/jpeg',
+      ext: 'jpg',
+      fromHeic: true,
+    });
+  });
+
+  it('converts to an upright JPEG and keeps the colour profile', async () => {
+    const input = fixture('tiny.heic');
+    const icc = heifIccProfile(input);
+    expect(icc?.length).toBeGreaterThan(100);
+    const out = await heicToImage(input);
+    expect(out.ext).toBe('jpg');
+    const meta = await sharp(out.data).metadata();
+    expect(meta).toMatchObject({ format: 'jpeg', width: 64, height: 48 });
+    expect(meta.icc?.equals(icc!)).toBe(true);
+    // then compressed like any JPEG upload; the profile survives
+    const done = await processImage(out.data, 'jpg');
+    expect(done).toMatchObject({ width: 64, height: 48 });
+    expect((await sharp(done.data).metadata()).icc?.equals(icc!)).toBe(true);
+  });
+
+  it('applies the HEIF rotation (portrait photos stay portrait)', async () => {
+    const out = await heicToImage(fixture('tiny-rot.heic'));
+    expect(await sharp(out.data).metadata()).toMatchObject({
+      width: 48,
+      height: 64,
+    });
+    expect(heifIccProfile(fixture('tiny-rot.heic'))).toBeNull();
+  });
+
+  it('decodes several in a row (one worker, queued)', async () => {
+    const outs = await Promise.all(
+      ['tiny.heic', 'tiny-rot.heic', 'tiny.heic'].map(f =>
+        heicToImage(fixture(f))
+      )
+    );
+    expect(outs.map(o => o.ext)).toEqual(['jpg', 'jpg', 'jpg']);
+  });
+
+  it('rejects a HEIC over the pixel limit before decoding', async () => {
+    const big = Buffer.from(fixture('tiny-rot.heic'));
+    const at = big.indexOf('ispe') + 8; // FullBox header, then width, height
+    big.writeUInt32BE(20_000, at);
+    big.writeUInt32BE(20_000, at + 4);
+    await expect(heicToImage(big)).rejects.toMatchObject({
+      status: 422,
+      message: 'image exceeds the pixel limit',
+    });
+  });
+
+  it('rejects a corrupt HEIC with 422, and the worker keeps working', async () => {
+    const broken = Buffer.from(fixture('tiny.heic'));
+    broken.fill(0, broken.indexOf('mdat') + 4);
+    await expect(heicToImage(broken)).rejects.toBeInstanceOf(ProblemError);
+    await expect(heicToImage(broken.subarray(0, 40))).rejects.toBeInstanceOf(
+      ProblemError
+    );
+    expect((await heicToImage(fixture('tiny.heic'))).ext).toBe('jpg');
+  });
+
+  it('withJpegIcc splits a large profile into numbered APP2 segments', async () => {
+    const jpg = await (await photo(8, 8)).jpeg().toBuffer();
+    const icc = Buffer.alloc(70_000, 7);
+    const out = withJpegIcc(jpg, icc);
+    expect(out.length).toBe(jpg.length + icc.length + 2 * (4 + 14));
+    expect(out.subarray(0, 2)).toEqual(jpg.subarray(0, 2));
+    await expect(sharp(out).metadata()).resolves.toMatchObject({ width: 8 });
   });
 });

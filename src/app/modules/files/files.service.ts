@@ -5,6 +5,7 @@ import { v7 as uuidv7 } from 'uuid';
 import config from '../../../config';
 import ProblemError from '../../../errors/ProblemError';
 import { enqueuePurge, publicUrlsFor } from '../../../lib/cdn/cdn';
+import { heicToImage } from '../../../lib/media/heic';
 import { processImage } from '../../../lib/media/processImage';
 import { AUDIO_ONLY_MP4, sniff, TMediaType } from '../../../lib/media/sniff';
 import { validateNonImage } from '../../../lib/media/validateMedia';
@@ -155,6 +156,17 @@ const findDuplicate = async (sha: Buffer<ArrayBuffer>, account?: string) => {
 export type TUploadResult = { status: number; body: unknown };
 
 const MB = 1024 * 1024;
+// What a converted HEIC upload is stored as.
+const HEIC_AS_JPEG: TMediaType = {
+  kind: 'image',
+  mime: 'image/jpeg',
+  ext: 'jpg',
+};
+const HEIC_AS_PNG: TMediaType = {
+  kind: 'image',
+  mime: 'image/png',
+  ext: 'png',
+};
 
 /** Per-kind size limit: audio = MAX_AUDIO_BYTES, video = VIDEO_MAX_BYTES (50 MB), everything else MAX_FILE_BYTES. */
 export const maxBytesFor = (kind: string): number =>
@@ -215,8 +227,16 @@ export const storeUpload = async (
     let width: number | null = null;
     let height: number | null = null;
     let meta: Record<string, unknown> = {};
+    let originalName = received.originalName;
     if (type.kind === 'image') {
-      const input = await fsp.readFile(received.path);
+      let input: Buffer = await fsp.readFile(received.path);
+      if (type.fromHeic) {
+        const converted = await heicToImage(input);
+        input = converted.data;
+        type = converted.ext === 'png' ? HEIC_AS_PNG : HEIC_AS_JPEG;
+        originalName =
+          originalName && originalName.replace(/\.hei[cf]$/i, `.${type.ext}`);
+      }
       const out = await processImage(input, type.ext);
       storedPath = tmpPath(`${uuidv7()}.processed`);
       toClean.push(storedPath);
@@ -260,7 +280,7 @@ export const storeUpload = async (
             uploadSha256: received.sha256,
             width,
             height,
-            originalName: received.originalName,
+            originalName,
             purpose: opts.purpose ?? null,
             meta: meta as Prisma.InputJsonObject,
             confirmedAt: opts.confirm ? new Date() : null,

@@ -72,9 +72,9 @@ curl -sS -X POST "https://media.unfaa.com/api/v1/files?visibility=public&purpose
 | PDF/MP4/WebM | Structure checked; stored as-is. |
 
 > **Build note (current release):** compression is lossy for JPEG (quality 80) and lossless for PNG; WebP and
-> GIF are stored as uploaded (metadata stripped). HEIC/HEIF and AVIF uploads are **rejected with `415` on the default
-> build** — the libvips build (`Dockerfile.vips`) accepts them and stores JPEG (PNG if the image has transparency);
-> otherwise convert client-side (iOS can do this when exporting). See [CHANGELOG](CHANGELOG.md).
+> GIF are stored as uploaded (metadata stripped). **HEIC/HEIF (iPhone photos) are accepted and stored as JPEG** (PNG if
+> the image has transparency): upright, colour profile kept, `mime`/`ext` in the response are the stored ones and a
+> `.heic` file name becomes `.jpg`. AVIF uploads are still rejected with `415`. See [CHANGELOG](CHANGELOG.md).
 
 Compression happens **before** the response, so `url` always points at the final bytes. Read `size` /
 `original_size` to see the saving.
