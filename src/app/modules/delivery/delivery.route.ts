@@ -26,6 +26,14 @@ const VARIANT_MIME: Record<string, string> = {
   avif: 'image/avif',
 };
 
+// sandbox breaks Chromium's built-in PDF viewer, so PDFs get only default-src 'none'.
+// Everything else may load its own media/image (the player page the browser builds when a file is opened
+// directly), but scripts stay blocked by sandbox.
+export const contentSecurityPolicy = (ext: string) =>
+  ext === 'pdf'
+    ? "default-src 'none'"
+    : "default-src 'none'; media-src 'self'; img-src 'self'; style-src 'unsafe-inline'; sandbox";
+
 const setPublicHeaders = (
   res: Response,
   ext: string,
@@ -36,11 +44,7 @@ const setPublicHeaders = (
   res.setHeader('CDN-Cache-Control', 'max-age=31536000'); // edge 1 y, purged on delete
   res.setHeader('Content-Type', contentType);
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  // sandbox breaks Chromium's built-in PDF viewer, so PDFs get only default-src 'none'.
-  res.setHeader(
-    'Content-Security-Policy',
-    ext === 'pdf' ? "default-src 'none'" : "default-src 'none'; sandbox"
-  );
+  res.setHeader('Content-Security-Policy', contentSecurityPolicy(ext));
   res.setHeader(
     'Content-Disposition',
     ext === 'docx' ? `attachment; filename="${id}.docx"` : 'inline'
